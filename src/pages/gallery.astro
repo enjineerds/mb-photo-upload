@@ -1,0 +1,104 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Gallery" active="gallery">
+  <p id="empty" hidden>No photos yet. Be the first to <a href="/">share one</a>.</p>
+  <div id="grid" class="grid"></div>
+  <p id="error" role="alert" hidden>Could not load photos. Try again in a moment.</p>
+  <div class="more"><button id="more" class="ghost" type="button" hidden>Load more</button></div>
+
+  <dialog id="viewer">
+    <img id="big" alt="" />
+    <div class="bar">
+      <button id="prev" class="ghost" type="button" aria-label="Previous photo">‹</button>
+      <a id="download" download>Download original</a>
+      <button id="close" class="ghost" type="button">Close</button>
+      <button id="next" class="ghost" type="button" aria-label="Next photo">›</button>
+    </div>
+  </dialog>
+</Base>
+
+<script>
+  interface Photo { id: string; name: string }
+  const scriptUrl: string = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
+  const thumb = (id: string, width: number) => `https://drive.google.com/thumbnail?id=${id}&sz=w${width}`;
+
+  const grid = document.getElementById('grid')!;
+  const more = document.getElementById('more') as HTMLButtonElement;
+  const empty = document.getElementById('empty')!;
+  const error = document.getElementById('error')!;
+  const viewer = document.getElementById('viewer') as HTMLDialogElement;
+  const big = document.getElementById('big') as HTMLImageElement;
+  const download = document.getElementById('download') as HTMLAnchorElement;
+
+  const photos: Photo[] = [];
+  let nextToken: string | null = null;
+  let current = 0;
+
+  async function load() {
+    more.disabled = true;
+    error.hidden = true;
+    try {
+      const qs = nextToken ? `&token=${encodeURIComponent(nextToken)}` : '';
+      const res = await fetch(`${scriptUrl}?action=list${qs}`);
+      const page: { photos?: Photo[]; nextToken?: string | null; error?: string } = await res.json();
+      if (!page.photos) throw new Error(page.error ?? 'bad response');
+      for (const photo of page.photos) {
+        const index = photos.push(photo) - 1;
+        const button = document.createElement('button');
+        button.className = 'tile';
+        button.type = 'button';
+        button.setAttribute('aria-label', `Open ${photo.name}`);
+        const img = document.createElement('img');
+        img.loading = 'lazy';
+        img.alt = '';
+        img.src = thumb(photo.id, 400);
+        button.append(img);
+        button.addEventListener('click', () => show(index));
+        grid.append(button);
+      }
+      nextToken = page.nextToken ?? null;
+      more.hidden = !nextToken;
+      empty.hidden = photos.length > 0;
+    } catch {
+      error.hidden = false;
+    } finally {
+      more.disabled = false;
+    }
+  }
+
+  function show(index: number) {
+    current = (index + photos.length) % photos.length;
+    const photo = photos[current];
+    big.src = thumb(photo.id, 1600);
+    download.href = `https://drive.google.com/uc?export=download&id=${photo.id}`;
+    if (!viewer.open) viewer.showModal();
+  }
+
+  more.addEventListener('click', load);
+  document.getElementById('close')!.addEventListener('click', () => viewer.close());
+  document.getElementById('prev')!.addEventListener('click', () => show(current - 1));
+  document.getElementById('next')!.addEventListener('click', () => show(current + 1));
+  viewer.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') show(current - 1);
+    if (e.key === 'ArrowRight') show(current + 1);
+  });
+  viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+
+  load();
+</script>
+
+<style is:global>
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .5rem; }
+  .tile { padding: 0; border-radius: .25rem; overflow: hidden; aspect-ratio: 1; background: var(--line); }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .more { text-align: center; margin-top: 1.5rem; }
+  #empty, #error { text-align: center; color: var(--muted); }
+  #empty a { color: var(--accent); }
+  dialog { border: 0; padding: 0; background: #111; max-width: 100vw; max-height: 100vh; width: 100vw; height: 100vh; color: #fff; }
+  dialog[open] { display: flex; flex-direction: column; }
+  dialog img { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+  .bar { display: flex; gap: 1rem; align-items: center; justify-content: center; padding: .75rem; font-family: system-ui, sans-serif; }
+  .bar a { color: #fff; }
+  .bar .ghost { color: #fff; border-color: #fff; padding: .5rem 1rem; }
+</style>
