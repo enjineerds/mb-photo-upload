@@ -68,6 +68,7 @@ body {
 
 .tabs {
   display: flex;
+  width: calc(100% - 2.5rem);
   max-width: 24rem;
   margin: 1.5rem auto 0;
   padding: 0.25rem;
@@ -80,15 +81,17 @@ body {
   min-height: 48px;
   display: grid;
   place-items: center;
-  padding: 0.5rem 0.4rem;
+  padding: 0.5rem 0.25rem;
   font: 500 0.8rem var(--sans);
-  letter-spacing: 0.12em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   text-decoration: none;
   color: var(--mint);
 }
 .tabs a[aria-current] { background: var(--ivory); color: var(--emerald-deep); }
 .tabs a:focus-visible { outline-color: var(--gold); }
+
+[data-page='gallery'] .masthead { padding-bottom: 1.75rem; }
 
 /* Main ------------------------------------------------------------------ */
 main { max-width: 40rem; margin: 0 auto; padding: 0 1.25rem; }
@@ -127,16 +130,19 @@ button.ghost:hover:not(:disabled) { background: transparent; color: var(--text);
   border-top: 2px solid var(--gold);
   border-radius: 2px;
 }
+.drop.compact { padding: 1rem 1.25rem; }
+.drop.compact .lead, .drop.compact .hint { display: none; }
 .drop.over { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, var(--panel)); }
 .lead { margin: 0 0 0.35rem; font: 500 2.2rem / 1.15 var(--serif); text-wrap: balance; }
 .hint { margin: 0 0 1.75rem; font-size: 1rem; color: var(--panel-muted); }
 
 /* Batch status, finish, queue --------------------------------------------- */
-.batch { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; margin: 1.5rem 0 0; }
+.batch { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; margin: 1rem 0 0; padding: 0.75rem 0; background: var(--page); }
 .batch p { margin: 0; font-size: 1rem; }
 .batch .ghost { padding: 0.7rem 1.25rem; }
+.batch .overall { flex-basis: 100%; }
 
-.finish { margin: 1.5rem 0 0; padding: 2.25rem 1.5rem 2.5rem; text-align: center; background: var(--emerald-deep); color: var(--ivory); border-radius: 2px; border-top: 2px solid var(--gold); }
+.finish { scroll-margin-top: 1rem; margin: 1.5rem 0 0; padding: 2.25rem 1.5rem 2.5rem; text-align: center; background: var(--emerald-deep); color: var(--ivory); border-radius: 2px; border-top: 2px solid var(--gold); }
 .finish h2 { margin: 0; font: 500 clamp(2.2rem, 9vw, 3rem) / 1.1 var(--serif); text-wrap: balance; }
 .finish .rule { display: block; width: 3.5rem; height: 1px; margin: 1.1rem auto; background: var(--gold); transform-origin: center; }
 .finish p { margin: 0 0 1.5rem; color: var(--gold-soft); font-size: 1rem; }
@@ -153,8 +159,8 @@ button.ghost:hover:not(:disabled) { background: transparent; color: var(--text);
 #queue { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: 0.5rem; }
 #queue li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: 'name status' 'bar bar' 'action action';
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  grid-template-areas: 'thumb name status' 'thumb reason reason' 'bar bar bar' 'action action action';
   gap: 0.4rem 0.75rem;
   align-items: center;
   padding: 0.8rem 1rem;
@@ -162,11 +168,15 @@ button.ghost:hover:not(:disabled) { background: transparent; color: var(--text);
   border: 1px solid var(--panel-rule);
   border-radius: 2px;
 }
+#queue .thumb { grid-area: thumb; align-self: start; width: 2.5rem; height: 2.5rem; background: var(--tile); border-radius: 2px; }
 #queue .name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #queue .status { grid-area: status; display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.95rem; color: var(--panel-muted); }
 #queue .status svg { width: 1rem; height: 1rem; flex: none; }
-#queue .track { grid-area: bar; height: 0.35rem; overflow: hidden; background: var(--ivory-dim); border-radius: 2px; }
-#queue .fill { display: block; height: 100%; width: 0; background: var(--gold); border-radius: 2px; }
+#queue .reason { grid-area: reason; margin: 0; font-size: 0.95rem; line-height: 1.4; color: var(--bad); }
+.track { height: 0.4rem; overflow: hidden; background: #e0d8c6; border-radius: 2px; }
+.track .fill { display: block; height: 100%; width: 0; background: var(--emerald); border-radius: 2px; }
+.track.overall .fill { transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+#queue .track { grid-area: bar; }
 #queue li[data-state='uploading'] .fill { width: 40%; animation: slide 1.4s cubic-bezier(0.45, 0, 0.25, 1) infinite; }
 #queue li[data-state='ok'] .fill { width: 100%; background: var(--ok); }
 #queue li[data-state='ok'] .status { color: var(--ok); }
@@ -196,7 +206,12 @@ dialog[open] { display: flex; flex-direction: column; }
 dialog img { flex: 1; min-height: 0; width: 100%; object-fit: contain; transition: opacity 0.2s ease; }
 dialog img.loading { opacity: 0.35; }
 dialog .bar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: center; padding: 0.5rem 0.75rem; }
-dialog .bar:last-child { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+dialog .bar:nth-of-type(2) { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+dialog .close-x { position: absolute; top: max(0.5rem, env(safe-area-inset-top)); right: 0.5rem; z-index: 1; width: 3rem; padding: 0; background: rgba(7, 31, 23, 0.6); }
+dialog .close-x svg { width: 1.5rem; height: 1.5rem; }
+dialog .arrow { width: 3.5rem; padding: 0; }
+dialog .arrow svg { width: 1.5rem; height: 1.5rem; }
+dialog .save-hint { margin: 0; padding: 0 1rem max(0.75rem, env(safe-area-inset-bottom)); text-align: center; font-size: 0.95rem; color: var(--gold-soft); }
 dialog .counter { min-width: 6rem; text-align: center; color: var(--gold-soft); font-size: 1rem; }
 dialog .ghost { padding: 0.6rem 1.25rem; color: var(--ivory); }
 dialog .btn { background: var(--gold); border-color: var(--gold); color: var(--emerald-deep); }
@@ -207,5 +222,5 @@ dialog :focus-visible { outline-color: var(--gold-soft); }
   html { scroll-behavior: auto; }
   .tile img, button, .btn, dialog img { transition: none; }
   .tile:hover img { transform: none; }
-  .tile.skeleton, #queue li[data-state='uploading'] .fill, .finish.in h2, .finish.in p, .finish.in .btn, .finish.in .rule { animation: none; }
+  .tile.skeleton, #queue li[data-state='uploading'] .fill, .track.overall .fill, .finish.in h2, .finish.in p, .finish.in .btn, .finish.in .rule { animation: none; }
 }

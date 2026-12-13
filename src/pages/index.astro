@@ -14,13 +14,14 @@ const scriptUrl = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
   <section class="finish" id="finish" hidden aria-live="polite">
     <h2 id="finish-title"></h2>
     <span class="rule" aria-hidden="true"></span>
-    <p>Thank you for being part of the day.</p>
+    <p id="finish-body"></p>
     <a class="btn" href="/gallery">See everyone's photos</a>
   </section>
 
   <section class="batch" id="batch" hidden>
     <p id="summary" role="status"></p>
     <button id="retry-all" class="ghost" type="button" hidden>Try all again</button>
+    <div class="track overall" id="overall" role="progressbar" aria-label="All uploads" aria-valuemin="0" aria-valuemax="100" hidden><span class="fill"></span></div>
   </section>
   <ul id="queue"></ul>
 </Base>
@@ -33,11 +34,15 @@ const scriptUrl = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
   const batch = document.getElementById('batch');
   const summary = document.getElementById('summary');
   const retryAll = document.getElementById('retry-all');
+  const overall = document.getElementById('overall');
   const finish = document.getElementById('finish');
   const finishTitle = document.getElementById('finish-title');
+  const finishBody = document.getElementById('finish-body');
 
   const MAX_PARALLEL = 3;
   const MAX_ATTEMPTS = 3;
+  const BACKOFF_MS = [1000, 4000];
+  const THUMB = 80;
   const ICONS = {
     ok: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     failed: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v6M8 12.2v.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
@@ -50,6 +55,8 @@ const scriptUrl = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
   let wakeLock = null;
   let locking = false;
   const busy = () => active > 0 || pending.length > 0;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   choose.addEventListener('click', () => picker.click());
   picker.addEventListener('change', () => { enqueue([...picker.files]); picker.value = ''; });
@@ -61,7 +68,7 @@ const scriptUrl = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
     enqueue([...e.dataTransfer.files]);
   });
   retryAll.addEventListener('click', () => {
-    for (const li of queue.children) if (li.dataset.state === 'failed' && !li.querySelector('.retry').hidden) retry(li._job);
+    for (const li of [...queue.children]) if (li.dataset.state === 'failed' && !li.dataset.rejected) retry(li._job);
   });
   window.addEventListener('beforeunload', (e) => { if (busy()) { e.preventDefault(); e.returnValue = ''; } });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && busy()) lockScreen(); });
@@ -73,7 +80,8 @@ const scriptUrl = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
       seen.add(key);
       const li = document.createElement('li');
       li.innerHTML =
-        '<span class="name"></span><span class="status"></span>' +
+        `<canvas class="thumb" width="${THUMB}" height="${THUMB}" aria-hidden="true"></canvas>` +
+        '<span class="name"></span><span class="status"></span><p class="reason" hidden></p>' +
         '<div class="track" role="progressbar"><span class="fill"></span></div>' +
         '<button class="retry ghost" type="button" hidden>Try again</button>';
       li.querySelector('.name').textContent = file.name;
@@ -90,8 +98,11 @@ const scriptUrl = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
   }
 
   function retry(job) {
-    job.li.querySelector('.retry').hidden = true;
-    setState(job.li, 'waiting', 'Waiting');
+    const { li } = job;
+    li.querySelector('.retry').hidden = true;
+    li.querySelector('.reason').hidden = true;
+    delete li.dataset.rejected;
+    setState(li, 'waiting', 'Waiting');
     pending.push(job);
     pump();
   }
@@ -113,50 +124,96 @@ const scriptUrl = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
   }
 
   async function run({ file, li }) {
-    const fail = (msg, retryable) => { setState(li, 'failed', msg); li.querySelector('.retry').hidden = !retryable; };
+    // Failed rows move to the top so a guest finds them without scrolling a long list.
+    const fail = (reason, retryable) => {
+      setState(li, 'failed', 'Not uploaded');
+      if (!retryable) li.dataset.rejected = '1';
+      const note = li.querySelector('.reason');
+      note.textContent = reason;
+      note.hidden = false;
+      li.querySelector('.retry').hidden = !retryable;
+      queue.prepend(li);
+    };
 
-    if (!file.type.startsWith('image/')) return fail('Not a photo', false);
-    if (file.size > maxMb * 1024 * 1024) return fail(`Over ${maxMb} MB`, false);
+    if (!file.type.startsWith('image/')) return fail('This is not a photo. Pick an image instead.', false);
+    if (file.size > maxMb * 1024 * 1024) return fail(`Too large (max ${maxMb} MB). Pick a smaller copy.`, false);
 
+    drawThumb(file, li);
+
+    let body = null;
+    let serverSaid = false;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       setState(li, 'uploading', attempt === 1 ? 'Uploading' : `Retrying (${attempt} of ${MAX_ATTEMPTS})`);
       try {
-        const body = JSON.stringify({ name: file.name, type: file.type, data: await toBase64(file) });
+        body ??= JSON.stringify({ name: file.name, type: file.type, data: await toBase64(file) });
         const result = await post(body);
-        if (result.error) return fail(result.error, true);
-        setState(li, 'ok', 'Done');
-        return;
+        if (!result.error) {
+          setState(li, 'ok', 'Done');
+          return;
+        }
+        serverSaid = true;
       } catch {
-        /* try again */
+        serverSaid = false;
       }
+      if (attempt < MAX_ATTEMPTS) await sleep(BACKOFF_MS[attempt - 1]);
     }
-    fail("Didn't upload", true);
+    if (serverSaid) return fail("Google Drive couldn't save this one. Tap Try again.", true);
+    fail(navigator.onLine === false ? "You're offline. Reconnect, then tap Try again." : "Couldn't reach the server. Tap Try again.", true);
+  }
+
+  // A small decoded copy, made on this phone only, so guests can tell their photos apart.
+  async function drawThumb(file, li) {
+    try {
+      const bitmap = await createImageBitmap(file, { resizeWidth: THUMB * 2, resizeQuality: 'low' });
+      const canvas = li.querySelector('.thumb');
+      const side = Math.min(bitmap.width, bitmap.height);
+      canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, THUMB, THUMB);
+      bitmap.close();
+    } catch {
+      /* some formats cannot be previewed; the filename still identifies the row */
+    }
   }
 
   function render() {
     const rows = [...queue.children];
-    const total = rows.length;
+    const rejected = rows.filter((r) => r.dataset.rejected).length;
+    const total = rows.length - rejected;
     const done = rows.filter((r) => r.dataset.state === 'ok').length;
     const failed = rows.filter((r) => r.dataset.state === 'failed');
-    const retryable = failed.filter((r) => !r.querySelector('.retry').hidden).length;
+    const needs = failed.length;
+    const retryable = failed.filter((r) => !r.dataset.rejected).length;
     const working = busy();
-    const allDone = total > 0 && !working && failed.length === 0 && done > 0;
+
+    drop.classList.toggle('compact', rows.length > 0);
 
     const note = skipped ? ` ${skipped} already added, skipped.` : '';
     if (working) summary.textContent = `${done} of ${total} uploaded. Keep this page open.${note}`;
-    else if (failed.length) summary.textContent = `${failed.length} ${failed.length === 1 ? 'photo' : 'photos'} didn't upload.${note}`;
-    batch.hidden = total === 0 || allDone;
-    retryAll.hidden = working || retryable === 0;
-
-    const showFinish = allDone;
-    if (showFinish && finish.hidden) {
-      finishTitle.textContent = done === 1 ? '1 photo shared.' : `${done} photos shared.`;
-      finish.hidden = false;
-      finish.classList.remove('in');
-      void finish.offsetWidth;
-      finish.classList.add('in');
+    else if (needs) summary.textContent = `${needs} ${needs === 1 ? 'photo needs' : 'photos need'} another look.${note}`;
+    batch.hidden = rows.length === 0 || (!working && needs === 0);
+    retryAll.hidden = working || retryable < 2;
+    overall.hidden = !working;
+    if (working) {
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      overall.firstElementChild.style.width = `${pct}%`;
+      overall.setAttribute('aria-valuenow', String(pct));
     }
-    if (!showFinish) finish.hidden = true;
+
+    const showFinish = !working && done > 0;
+    if (showFinish) {
+      finishTitle.textContent = done === 1 ? '1 photo shared.' : `${done} photos shared.`;
+      finishBody.textContent = needs
+        ? `${needs} ${needs === 1 ? 'photo needs' : 'photos need'} another look. ${needs === 1 ? 'It is' : 'They are'} listed below.`
+        : 'Thank you for being part of the day.';
+      if (finish.hidden) {
+        finish.hidden = false;
+        finish.classList.remove('in');
+        void finish.offsetWidth;
+        finish.classList.add('in');
+        finish.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      }
+    } else {
+      finish.hidden = true;
+    }
 
     if (working) lockScreen();
     else unlockScreen();
