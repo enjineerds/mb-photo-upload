@@ -88,7 +88,7 @@ import Base from '../layouts/Base.astro';
         img.addEventListener('load', () => img.classList.add('in'));
         img.src = thumb(photo.id, 600);
         button.append(img);
-        button.addEventListener('click', () => show(index));
+        button.addEventListener('click', () => openViewer(index));
         grid.append(button);
       }
       nextToken = page.nextToken ?? null;
@@ -106,36 +106,87 @@ import Base from '../layouts/Base.astro';
     }
   }
 
+  // Placeholder first (the tile's 600px copy is already cached), then swap to the sharp 1600px copy.
   function show(index: number) {
     current = (index + photos.length) % photos.length;
     const photo = photos[current];
-    big.classList.add('loading');
     big.alt = `Photo ${current + 1} of ${photos.length}`;
-    big.src = thumb(photo.id, 1600);
+    big.src = thumb(photo.id, 600);
+    const sharp = new Image();
+    sharp.onload = () => { if (photos[current] === photo) big.src = sharp.src; };
+    sharp.src = thumb(photo.id, 1600);
     counter.textContent = `${current + 1} of ${photos.length}`;
     download.href = `https://drive.google.com/uc?export=download&id=${photo.id}`;
     if (!viewer.open) viewer.showModal();
   }
 
+  // View Transitions: the photo morphs between its tile and the viewer, and slides between photos.
+  // Browsers without the API run the update straight away, so nothing depends on it.
+  const tileImage = (index: number) => grid.children[index]?.querySelector('img') ?? null;
+  const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  async function transition(kind: 'open' | 'close' | 'next' | 'prev', update: () => void | Promise<void>) {
+    const doc = document as Document & { startViewTransition?: (cb: () => void | Promise<void>) => { finished: Promise<void> } };
+    if (!doc.startViewTransition || reducedMotion()) { await update(); return; }
+    document.documentElement.dataset.vt = kind;
+    try {
+      await doc.startViewTransition(update).finished;
+    } finally {
+      delete document.documentElement.dataset.vt;
+    }
+  }
+
+  function openViewer(index: number) {
+    const tile = tileImage(index);
+    if (tile) tile.style.viewTransitionName = 'photo';
+    transition('open', async () => {
+      if (tile) tile.style.viewTransitionName = '';
+      big.style.viewTransitionName = 'photo';
+      show(index);
+      await big.decode().catch(() => {});
+    }).finally(() => { big.style.viewTransitionName = ''; });
+  }
+
+  function closeViewer() {
+    if (!viewer.open) return;
+    const tile = tileImage(current);
+    tile?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    big.style.viewTransitionName = 'photo';
+    transition('close', () => {
+      big.style.viewTransitionName = '';
+      if (tile) tile.style.viewTransitionName = 'photo';
+      viewer.close();
+    }).finally(() => { if (tile) tile.style.viewTransitionName = ''; });
+  }
+
+  function go(delta: number) {
+    big.style.viewTransitionName = 'photo';
+    transition(delta > 0 ? 'next' : 'prev', async () => {
+      show(current + delta);
+      await big.decode().catch(() => {});
+    }).finally(() => { big.style.viewTransitionName = ''; });
+  }
+
   big.addEventListener('load', () => big.classList.remove('loading'));
   more.addEventListener('click', load);
   retry.addEventListener('click', load);
-  $('close').addEventListener('click', () => viewer.close());
-  $('close-x').addEventListener('click', () => viewer.close());
+  $('close').addEventListener('click', closeViewer);
+  $('close-x').addEventListener('click', closeViewer);
   if (/iPad|iPhone|iPod/.test(navigator.userAgent)) $('save-hint').hidden = false;
-  $('prev').addEventListener('click', () => show(current - 1));
-  $('next').addEventListener('click', () => show(current + 1));
+  $('prev').addEventListener('click', () => go(-1));
+  $('next').addEventListener('click', () => go(1));
+  viewer.addEventListener('cancel', (e) => { e.preventDefault(); closeViewer(); });
   viewer.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowLeft') show(current - 1);
-    if (e.key === 'ArrowRight') show(current + 1);
+    if (e.key === 'ArrowLeft') go(-1);
+    if (e.key === 'ArrowRight') go(1);
   });
-  viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+  viewer.addEventListener('click', (e) => { if (e.target === viewer) closeViewer(); });
 
   let touchX = 0;
   big.addEventListener('touchstart', (e) => { touchX = e.changedTouches[0].clientX; }, { passive: true });
   big.addEventListener('touchend', (e) => {
     const dx = e.changedTouches[0].clientX - touchX;
-    if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+    if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1);
   });
 
   load();

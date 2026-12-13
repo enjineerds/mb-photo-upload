@@ -224,9 +224,23 @@ dialog .btn { background: var(--gold); border-color: var(--gold); color: var(--e
 dialog .btn:hover { background: var(--gold-soft); border-color: var(--gold-soft); }
 dialog :focus-visible { outline-color: var(--gold-soft); }
 
+/* View Transitions: the photo morphs between tile and viewer, slides between photos ------ */
+::view-transition-group(root) { animation-duration: 0.3s; }
+::view-transition-group(photo) { animation-duration: 0.5s; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+::view-transition-old(photo), ::view-transition-new(photo) { width: 100%; height: 100%; object-fit: cover; }
+html[data-vt='next']::view-transition-old(photo) { animation: 0.35s cubic-bezier(0.16, 1, 0.3, 1) both vt-out-left; }
+html[data-vt='next']::view-transition-new(photo) { animation: 0.35s cubic-bezier(0.16, 1, 0.3, 1) both vt-in-right; }
+html[data-vt='prev']::view-transition-old(photo) { animation: 0.35s cubic-bezier(0.16, 1, 0.3, 1) both vt-out-right; }
+html[data-vt='prev']::view-transition-new(photo) { animation: 0.35s cubic-bezier(0.16, 1, 0.3, 1) both vt-in-left; }
+@keyframes vt-out-left { to { transform: translateX(-25%); opacity: 0; } }
+@keyframes vt-in-right { from { transform: translateX(25%); opacity: 0; } }
+@keyframes vt-out-right { to { transform: translateX(25%); opacity: 0; } }
+@keyframes vt-in-left { from { transform: translateX(-25%); opacity: 0; } }
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .tile img, button, .btn, dialog img { transition: none; }
   .tile:hover img { transform: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   .tile.skeleton, #queue li[data-state='uploading'] .fill, .track.overall .fill, .finish.in h2, .finish.in p, .finish.in .btn, .finish.in .rule, .finish.in .print { animation: none; }
 }
