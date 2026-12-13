@@ -2,19 +2,44 @@
 import Base from '../layouts/Base.astro';
 ---
 <Base title="Gallery" active="gallery">
-  <p id="empty" hidden>No photos yet. Be the first to <a href="/">share one</a>.</p>
-  <div id="grid" class="grid"></div>
-  <p id="error" role="alert" hidden>Could not load photos. Try again in a moment.</p>
-  <div class="more"><button id="more" class="ghost" type="button" hidden>Load more</button></div>
+  <section class="gallery">
+    <h2 id="count" hidden></h2>
+    <p id="loading" class="sr-only" role="status">Loading photos</p>
+    <div id="skeleton" class="grid" aria-hidden="true">
+      {Array.from({ length: 8 }, () => <div class="tile skeleton"></div>)}
+    </div>
+    <div id="grid" class="grid"></div>
 
-  <dialog id="viewer">
+    <div id="empty" class="notice" hidden>
+      <p>The album is waiting for its first photo.</p>
+      <a class="btn" href="/">Share the first photo</a>
+    </div>
+    <div id="error" class="notice" role="alert" hidden>
+      <p>Could not load photos.</p>
+      <button id="retry" type="button">Try again</button>
+    </div>
+    <div class="more"><button id="more" class="ghost" type="button" hidden>Load more</button></div>
+  </section>
+
+  <dialog id="viewer" aria-label="Photo viewer">
+    <button id="close-x" class="close-x ghost" type="button" aria-label="Close photo viewer">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
     <img id="big" alt="" />
     <div class="bar">
-      <button id="prev" class="ghost" type="button" aria-label="Previous photo">‹</button>
-      <a id="download" download>Download original</a>
-      <button id="close" class="ghost" type="button">Close</button>
-      <button id="next" class="ghost" type="button" aria-label="Next photo">›</button>
+      <button id="prev" class="ghost arrow" type="button" aria-label="Previous photo">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <span id="counter" class="counter"></span>
+      <button id="next" class="ghost arrow" type="button" aria-label="Next photo">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
     </div>
+    <div class="bar">
+      <a id="download" class="btn" download>Download original</a>
+      <button id="close" class="ghost" type="button" autofocus>Close</button>
+    </div>
+    <p id="save-hint" class="save-hint" hidden>On iPhone, touch and hold the photo to save it to Photos.</p>
   </dialog>
 </Base>
 
@@ -23,13 +48,19 @@ import Base from '../layouts/Base.astro';
   const scriptUrl: string = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
   const thumb = (id: string, width: number) => `https://drive.google.com/thumbnail?id=${id}&sz=w${width}`;
 
-  const grid = document.getElementById('grid')!;
-  const more = document.getElementById('more') as HTMLButtonElement;
-  const empty = document.getElementById('empty')!;
-  const error = document.getElementById('error')!;
-  const viewer = document.getElementById('viewer') as HTMLDialogElement;
-  const big = document.getElementById('big') as HTMLImageElement;
-  const download = document.getElementById('download') as HTMLAnchorElement;
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const grid = $('grid');
+  const skeleton = $('skeleton');
+  const loading = $('loading');
+  const count = $('count');
+  const more = $<HTMLButtonElement>('more');
+  const empty = $('empty');
+  const error = $('error');
+  const retry = $<HTMLButtonElement>('retry');
+  const viewer = $<HTMLDialogElement>('viewer');
+  const big = $<HTMLImageElement>('big');
+  const counter = $('counter');
+  const download = $<HTMLAnchorElement>('download');
 
   const photos: Photo[] = [];
   let nextToken: string | null = null;
@@ -37,6 +68,7 @@ import Base from '../layouts/Base.astro';
 
   async function load() {
     more.disabled = true;
+    retry.disabled = true;
     error.hidden = true;
     try {
       const qs = nextToken ? `&token=${encodeURIComponent(nextToken)}` : '';
@@ -48,57 +80,114 @@ import Base from '../layouts/Base.astro';
         const button = document.createElement('button');
         button.className = 'tile';
         button.type = 'button';
-        button.setAttribute('aria-label', `Open ${photo.name}`);
+        button.setAttribute('aria-label', `Open photo ${index + 1}`);
         const img = document.createElement('img');
         img.loading = 'lazy';
         img.alt = '';
-        img.src = thumb(photo.id, 400);
+        img.style.setProperty('--d', `${(index % 12) * 45}ms`);
+        img.addEventListener('load', () => img.classList.add('in'));
+        img.src = thumb(photo.id, 600);
         button.append(img);
-        button.addEventListener('click', () => show(index));
+        button.addEventListener('click', () => openViewer(index));
         grid.append(button);
       }
       nextToken = page.nextToken ?? null;
       more.hidden = !nextToken;
       empty.hidden = photos.length > 0;
+      count.hidden = photos.length === 0;
+      count.textContent = `${photos.length}${nextToken ? '+' : ''} ${photos.length === 1 ? 'photo' : 'photos'} from the day`;
     } catch {
       error.hidden = false;
     } finally {
+      skeleton.remove();
+      loading.remove();
       more.disabled = false;
+      retry.disabled = false;
     }
   }
 
+  // Placeholder first (the tile's 600px copy is already cached), then swap to the sharp 1600px copy.
   function show(index: number) {
     current = (index + photos.length) % photos.length;
     const photo = photos[current];
-    big.src = thumb(photo.id, 1600);
+    big.alt = `Photo ${current + 1} of ${photos.length}`;
+    big.src = thumb(photo.id, 600);
+    const sharp = new Image();
+    sharp.onload = () => { if (photos[current] === photo) big.src = sharp.src; };
+    sharp.src = thumb(photo.id, 1600);
+    counter.textContent = `${current + 1} of ${photos.length}`;
     download.href = `https://drive.google.com/uc?export=download&id=${photo.id}`;
     if (!viewer.open) viewer.showModal();
   }
 
+  // View Transitions: the photo morphs between its tile and the viewer, and slides between photos.
+  // Browsers without the API run the update straight away, so nothing depends on it.
+  const tileImage = (index: number) => grid.children[index]?.querySelector('img') ?? null;
+  const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  async function transition(kind: 'open' | 'close' | 'next' | 'prev', update: () => void | Promise<void>) {
+    const doc = document as Document & { startViewTransition?: (cb: () => void | Promise<void>) => { finished: Promise<void> } };
+    if (!doc.startViewTransition || reducedMotion()) { await update(); return; }
+    document.documentElement.dataset.vt = kind;
+    try {
+      await doc.startViewTransition(update).finished;
+    } finally {
+      delete document.documentElement.dataset.vt;
+    }
+  }
+
+  function openViewer(index: number) {
+    const tile = tileImage(index);
+    if (tile) tile.style.viewTransitionName = 'photo';
+    transition('open', async () => {
+      if (tile) tile.style.viewTransitionName = '';
+      big.style.viewTransitionName = 'photo';
+      show(index);
+      await big.decode().catch(() => {});
+    }).finally(() => { big.style.viewTransitionName = ''; });
+  }
+
+  function closeViewer() {
+    if (!viewer.open) return;
+    const tile = tileImage(current);
+    tile?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    big.style.viewTransitionName = 'photo';
+    transition('close', () => {
+      big.style.viewTransitionName = '';
+      if (tile) tile.style.viewTransitionName = 'photo';
+      viewer.close();
+    }).finally(() => { if (tile) tile.style.viewTransitionName = ''; });
+  }
+
+  function go(delta: number) {
+    big.style.viewTransitionName = 'photo';
+    transition(delta > 0 ? 'next' : 'prev', async () => {
+      show(current + delta);
+      await big.decode().catch(() => {});
+    }).finally(() => { big.style.viewTransitionName = ''; });
+  }
+
+  big.addEventListener('load', () => big.classList.remove('loading'));
   more.addEventListener('click', load);
-  document.getElementById('close')!.addEventListener('click', () => viewer.close());
-  document.getElementById('prev')!.addEventListener('click', () => show(current - 1));
-  document.getElementById('next')!.addEventListener('click', () => show(current + 1));
+  retry.addEventListener('click', load);
+  $('close').addEventListener('click', closeViewer);
+  $('close-x').addEventListener('click', closeViewer);
+  if (/iPad|iPhone|iPod/.test(navigator.userAgent)) $('save-hint').hidden = false;
+  $('prev').addEventListener('click', () => go(-1));
+  $('next').addEventListener('click', () => go(1));
+  viewer.addEventListener('cancel', (e) => { e.preventDefault(); closeViewer(); });
   viewer.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowLeft') show(current - 1);
-    if (e.key === 'ArrowRight') show(current + 1);
+    if (e.key === 'ArrowLeft') go(-1);
+    if (e.key === 'ArrowRight') go(1);
   });
-  viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+  viewer.addEventListener('click', (e) => { if (e.target === viewer) closeViewer(); });
+
+  let touchX = 0;
+  big.addEventListener('touchstart', (e) => { touchX = e.changedTouches[0].clientX; }, { passive: true });
+  big.addEventListener('touchend', (e) => {
+    const dx = e.changedTouches[0].clientX - touchX;
+    if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1);
+  });
 
   load();
 </script>
-
-<style is:global>
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .5rem; }
-  .tile { padding: 0; border-radius: .25rem; overflow: hidden; aspect-ratio: 1; background: var(--line); }
-  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .more { text-align: center; margin-top: 1.5rem; }
-  #empty, #error { text-align: center; color: var(--muted); }
-  #empty a { color: var(--accent); }
-  dialog { border: 0; padding: 0; background: #111; max-width: 100vw; max-height: 100vh; width: 100vw; height: 100vh; color: #fff; }
-  dialog[open] { display: flex; flex-direction: column; }
-  dialog img { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
-  .bar { display: flex; gap: 1rem; align-items: center; justify-content: center; padding: .75rem; font-family: system-ui, sans-serif; }
-  .bar a { color: #fff; }
-  .bar .ghost { color: #fff; border-color: #fff; padding: .5rem 1rem; }
-</style>
