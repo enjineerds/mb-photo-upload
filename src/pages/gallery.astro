@@ -2,18 +2,35 @@
 import Base from '../layouts/Base.astro';
 ---
 <Base title="Gallery" active="gallery">
-  <p id="empty" hidden>No photos yet. Be the first to <a href="/">share one</a>.</p>
-  <div id="grid" class="grid"></div>
-  <p id="error" role="alert" hidden>Could not load photos. Try again in a moment.</p>
-  <div class="more"><button id="more" class="ghost" type="button" hidden>Load more</button></div>
+  <section class="gallery">
+    <h2 id="count" hidden></h2>
+    <p id="loading" class="sr-only" role="status">Loading photos</p>
+    <div id="skeleton" class="grid" aria-hidden="true">
+      {Array.from({ length: 8 }, () => <div class="tile skeleton"></div>)}
+    </div>
+    <div id="grid" class="grid"></div>
 
-  <dialog id="viewer">
+    <div id="empty" class="notice" hidden>
+      <p>No photos yet.</p>
+      <a class="btn" href="/">Share the first photo</a>
+    </div>
+    <div id="error" class="notice" role="alert" hidden>
+      <p>Could not load photos.</p>
+      <button id="retry" type="button">Try again</button>
+    </div>
+    <div class="more"><button id="more" class="ghost" type="button" hidden>Load more</button></div>
+  </section>
+
+  <dialog id="viewer" aria-label="Photo viewer">
     <img id="big" alt="" />
     <div class="bar">
       <button id="prev" class="ghost" type="button" aria-label="Previous photo">‹</button>
-      <a id="download" download>Download original</a>
-      <button id="close" class="ghost" type="button">Close</button>
+      <span id="counter" class="counter"></span>
       <button id="next" class="ghost" type="button" aria-label="Next photo">›</button>
+    </div>
+    <div class="bar">
+      <a id="download" class="btn" download>Download original</a>
+      <button id="close" class="ghost" type="button" autofocus>Close</button>
     </div>
   </dialog>
 </Base>
@@ -23,13 +40,19 @@ import Base from '../layouts/Base.astro';
   const scriptUrl: string = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
   const thumb = (id: string, width: number) => `https://drive.google.com/thumbnail?id=${id}&sz=w${width}`;
 
-  const grid = document.getElementById('grid')!;
-  const more = document.getElementById('more') as HTMLButtonElement;
-  const empty = document.getElementById('empty')!;
-  const error = document.getElementById('error')!;
-  const viewer = document.getElementById('viewer') as HTMLDialogElement;
-  const big = document.getElementById('big') as HTMLImageElement;
-  const download = document.getElementById('download') as HTMLAnchorElement;
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const grid = $('grid');
+  const skeleton = $('skeleton');
+  const loading = $('loading');
+  const count = $('count');
+  const more = $<HTMLButtonElement>('more');
+  const empty = $('empty');
+  const error = $('error');
+  const retry = $<HTMLButtonElement>('retry');
+  const viewer = $<HTMLDialogElement>('viewer');
+  const big = $<HTMLImageElement>('big');
+  const counter = $('counter');
+  const download = $<HTMLAnchorElement>('download');
 
   const photos: Photo[] = [];
   let nextToken: string | null = null;
@@ -37,6 +60,7 @@ import Base from '../layouts/Base.astro';
 
   async function load() {
     more.disabled = true;
+    retry.disabled = true;
     error.hidden = true;
     try {
       const qs = nextToken ? `&token=${encodeURIComponent(nextToken)}` : '';
@@ -48,11 +72,11 @@ import Base from '../layouts/Base.astro';
         const button = document.createElement('button');
         button.className = 'tile';
         button.type = 'button';
-        button.setAttribute('aria-label', `Open ${photo.name}`);
+        button.setAttribute('aria-label', `Open photo ${index + 1}`);
         const img = document.createElement('img');
         img.loading = 'lazy';
         img.alt = '';
-        img.src = thumb(photo.id, 400);
+        img.src = thumb(photo.id, 600);
         button.append(img);
         button.addEventListener('click', () => show(index));
         grid.append(button);
@@ -60,31 +84,47 @@ import Base from '../layouts/Base.astro';
       nextToken = page.nextToken ?? null;
       more.hidden = !nextToken;
       empty.hidden = photos.length > 0;
+      count.hidden = photos.length === 0;
+      count.textContent = `${photos.length}${nextToken ? '+' : ''} ${photos.length === 1 ? 'photo' : 'photos'} from the day`;
     } catch {
       error.hidden = false;
     } finally {
+      skeleton.remove();
+      loading.remove();
       more.disabled = false;
+      retry.disabled = false;
     }
   }
 
   function show(index: number) {
     current = (index + photos.length) % photos.length;
     const photo = photos[current];
+    big.classList.add('loading');
+    big.alt = `Photo ${current + 1} of ${photos.length}`;
     big.src = thumb(photo.id, 1600);
+    counter.textContent = `${current + 1} of ${photos.length}`;
     download.href = `https://drive.google.com/uc?export=download&id=${photo.id}`;
     if (!viewer.open) viewer.showModal();
   }
 
+  big.addEventListener('load', () => big.classList.remove('loading'));
   more.addEventListener('click', load);
-  document.getElementById('close')!.addEventListener('click', () => viewer.close());
-  document.getElementById('prev')!.addEventListener('click', () => show(current - 1));
-  document.getElementById('next')!.addEventListener('click', () => show(current + 1));
+  retry.addEventListener('click', load);
+  $('close').addEventListener('click', () => viewer.close());
+  $('prev').addEventListener('click', () => show(current - 1));
+  $('next').addEventListener('click', () => show(current + 1));
   viewer.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft') show(current - 1);
     if (e.key === 'ArrowRight') show(current + 1);
   });
   viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
 
+  let touchX = 0;
+  big.addEventListener('touchstart', (e) => { touchX = e.changedTouches[0].clientX; }, { passive: true });
+  big.addEventListener('touchend', (e) => {
+    const dx = e.changedTouches[0].clientX - touchX;
+    if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+  });
+
   load();
 </script>
-
