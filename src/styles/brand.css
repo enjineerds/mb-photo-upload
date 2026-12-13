@@ -226,69 +226,178 @@ dialog .btn { background: var(--gold); border-color: var(--gold); color: var(--e
 dialog .btn:hover { background: var(--gold-soft); border-color: var(--gold-soft); }
 dialog :focus-visible { outline-color: var(--gold-soft); }
 
-/* Curtain: plays once per visit; the drapes gather to the sides like the doors opening on the aisle ---- */
+/* Curtain: a stage draw-curtain on a track. Plays once per visit; the panels bunch off to the wings and the valance lifts ---- */
 .curtain { display: none; }
 .curtain-on { overflow: hidden; }
 .curtain-on .curtain {
+  --velvet: #06281d;
+  --pile: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   position: fixed;
   inset: 0;
   z-index: 100;
   display: grid;
   place-items: center;
-  background: var(--emerald-deep);
+  overflow: hidden;
+  background: var(--velvet);
   cursor: pointer;
   /* Failsafe: if the script never runs, the curtain still clears itself. */
-  animation: curtain-failsafe 0.4s 6s both;
+  animation: curtain-failsafe 0.4s 7s both;
 }
 .curtain.open { background: transparent; }
+
+/* Warm light from beyond the doors. The drapes sit above it, so it only shows through the widening gap. */
 .curtain::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(55% 75% at 50% 58%, rgba(232, 217, 174, 0.7), rgba(232, 217, 174, 0) 72%);
+  background:
+    radial-gradient(50% 85% at 50% 55%, rgba(255, 238, 196, 0.85), rgba(255, 238, 196, 0) 72%),
+    rgba(255, 246, 224, 0.16);
   opacity: 0;
 }
-.curtain.open::before { animation: aisle-light 1.5s ease-out both; }
+/* House lights: a soft vignette that lifts as the doors open. */
+.curtain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(120% 95% at 50% 42%, rgba(0, 0, 0, 0) 52%, rgba(0, 0, 0, 0.6) 100%);
+}
 
 .drape {
   position: absolute;
   top: 0;
   bottom: 0;
   width: 50%;
+  z-index: 1;
+  will-change: transform;
   background:
-    linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0) 24%),
-    linear-gradient(0deg, var(--gold) 0 5px, rgba(0, 0, 0, 0) 5px),
-    repeating-linear-gradient(90deg, var(--emerald-deep) 0, var(--emerald) 2.4rem, #072a1e 4.8rem, var(--emerald-deep) 7.2rem);
+    /* gold fringe along the hem, then the hem line */
+    repeating-linear-gradient(90deg, rgba(199, 162, 82, 0.95) 0 1px, rgba(199, 162, 82, 0) 1px 4px) 0 100% / 100% 0.7rem no-repeat,
+    linear-gradient(0deg, var(--gold) 0 3px, #7d6226 3px 5px, rgba(0, 0, 0, 0) 5px),
+    /* ceiling light fading to floor shadow */
+    linear-gradient(180deg, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0) 22%, rgba(0, 0, 0, 0) 68%, rgba(0, 0, 0, 0.5)),
+    /* velvet pile */
+    var(--pile) 0 0 / 160px 160px,
+    /* three sets of folds whose widths never line up, so they read as cloth and not as stripes */
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.3) 0, rgba(0, 0, 0, 0) 1.8rem, rgba(255, 255, 255, 0.05) 2.9rem, rgba(0, 0, 0, 0.26) 4.7rem),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.2) 0, rgba(255, 255, 255, 0.045) 5.8rem, rgba(0, 0, 0, 0.2) 11.9rem),
+    repeating-linear-gradient(90deg, #052219 0, #0b4332 1.5rem, #1c6c4f 2.7rem, #0b4332 3.9rem, #052219 5.5rem, #0a3a2b 6.6rem, #052219 7.4rem);
 }
-.drape.left { left: 0; transform-origin: 0 50%; box-shadow: 14px 0 36px rgba(0, 0, 0, 0.35); }
-.drape.right { right: 0; transform-origin: 100% 50%; box-shadow: -14px 0 36px rgba(0, 0, 0, 0.35); }
-.drape.left::after,
-.drape.right::after { content: ''; position: absolute; top: 0; bottom: 0; width: 3px; background: linear-gradient(180deg, var(--gold-soft), var(--gold)); }
+.drape.left { left: -1rem; width: calc(50% + 1rem); transform-origin: 1rem 0; box-shadow: 18px 0 40px rgba(0, 0, 0, 0.4); animation: sway-l 4.2s ease-in-out infinite alternate; }
+.drape.right { right: -1rem; width: calc(50% + 1rem); transform-origin: calc(100% - 1rem) 0; box-shadow: -18px 0 40px rgba(0, 0, 0, 0.4); animation: sway-r 4.6s ease-in-out infinite alternate; }
+
+/* Sheen: light slides across the nap as the cloth moves. */
+.drape::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(96deg, rgba(232, 217, 174, 0) 18%, rgba(232, 217, 174, 0.17) 38%, rgba(232, 217, 174, 0) 58%);
+}
+/* Leading edge: a braided gold trim that catches the light. */
+.drape::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.38), rgba(0, 0, 0, 0) 28%, rgba(255, 255, 255, 0.28) 50%, rgba(0, 0, 0, 0) 72%, rgba(0, 0, 0, 0.38)),
+    repeating-linear-gradient(180deg, var(--gold-soft) 0 2px, var(--gold) 2px 5px, #8a6d2a 5px 6px);
+}
 .drape.left::after { right: 0; }
 .drape.right::after { left: 0; }
 
-.curtain-names {
+/* Valance: the fixed pelmet that hides the track. It lifts away once the doors are clear. */
+.valance {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  height: 3.4rem;
+  background:
+    linear-gradient(0deg, var(--gold) 0 3px, #7d6226 3px 5px, rgba(0, 0, 0, 0) 5px),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0) 55%),
+    var(--pile) 0 0 / 160px 160px,
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.28) 0, rgba(255, 255, 255, 0.05) 1.4rem, rgba(0, 0, 0, 0.28) 3.6rem),
+    repeating-linear-gradient(90deg, #052219 0, #0f5039 1.2rem, #1c6c4f 1.9rem, #0f5039 2.6rem, #052219 3.6rem);
+  filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.55));
+}
+.valance::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 1.5rem;
+  background: radial-gradient(1.8rem 1.5rem at 50% 0, #0a3a2b 0 91%, var(--gold) 93% 98%, rgba(0, 0, 0, 0) 100%) 0 0 / 3.6rem 1.5rem repeat-x;
+}
+
+.curtain-title {
   position: relative;
   z-index: 2;
-  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.9rem;
   padding: 0 1.25rem;
-  font: 500 clamp(2rem, 9vw, 3.5rem) / 1.1 var(--serif);
+  text-align: center;
+  animation: names-in 1s 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.curtain-names {
+  margin: 0;
+  font: 500 clamp(2rem, 9vw, 3.75rem) / 1.1 var(--serif);
   letter-spacing: 0.01em;
   color: var(--ivory);
-  text-align: center;
   text-wrap: balance;
-  animation: names-in 0.9s 0.15s cubic-bezier(0.16, 1, 0.3, 1) both;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45), 0 4px 28px rgba(0, 0, 0, 0.55);
 }
 .curtain-names .amp { margin: 0 0.35em; font-style: italic; font-weight: 400; color: var(--gold); }
-.curtain.open .curtain-names { animation: names-out 0.4s ease-in both; }
-.curtain.open .drape { animation: gather 1.3s 0.2s cubic-bezier(0.65, 0, 0.25, 1) both; }
-.curtain.open { animation: curtain-clear 0.4s 1.4s ease-in both; }
+.curtain-rule { display: block; width: 4.5rem; height: 1px; background: var(--gold); transform-origin: 50% 50%; animation: rule-in 0.8s 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.curtain-date {
+  margin: 0;
+  font: 500 0.8rem var(--sans);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--gold-soft);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6);
+  animation: names-in 0.9s 0.75s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* The pull: hands start the two panels a beat apart, each leans in, then the hem trails the head as the cloth bunches. */
+.curtain.open .curtain-title { animation: names-out 0.45s ease-in both; }
+.curtain.open .drape.left { animation: gather-l 2.1s 0.3s cubic-bezier(0.5, 0, 0.2, 1) both; }
+.curtain.open .drape.right { animation: gather-r 2.15s 0.38s cubic-bezier(0.5, 0, 0.2, 1) both; }
+.curtain.open .drape::before { animation: sheen 2.1s 0.3s ease-in-out both; }
+.curtain.open::before { animation: aisle-light 2.8s 0.3s ease-out both; }
+.curtain.open::after { animation: lights-up 1.4s 0.3s ease-out both; }
+.curtain.open .valance { animation: valance-lift 0.8s 1.45s cubic-bezier(0.55, 0, 0.75, 0.4) both; }
+.curtain.open { animation: curtain-clear 0.3s 3.1s ease-in both; }
 .curtain.skip { animation: curtain-clear 0.25s ease-out both; }
 
 @keyframes names-in { from { opacity: 0; transform: translateY(0.6rem); } }
-@keyframes names-out { to { opacity: 0; transform: translateY(-0.4rem); } }
-@keyframes gather { to { transform: scaleX(0.1); } }
-@keyframes aisle-light { 0% { opacity: 0; } 35% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes names-out { to { opacity: 0; transform: translateY(-0.5rem); } }
+@keyframes rule-in { from { transform: scaleX(0); } }
+@keyframes sway-l { from { transform: skewX(0deg); } to { transform: skewX(0.35deg); } }
+@keyframes sway-r { from { transform: skewX(0deg); } to { transform: skewX(-0.35deg); } }
+@keyframes gather-l {
+  0% { transform: translateX(0) scaleX(1) skewX(0deg); }
+  10% { transform: translateX(9px) scaleX(1) skewX(-0.6deg); }
+  48% { transform: translateX(-9%) scaleX(0.58) skewX(2.2deg); }
+  100% { transform: translateX(-102%) scaleX(0.2) skewX(0deg); }
+}
+@keyframes gather-r {
+  0% { transform: translateX(0) scaleX(1) skewX(0deg); }
+  10% { transform: translateX(-9px) scaleX(1) skewX(0.6deg); }
+  48% { transform: translateX(9%) scaleX(0.58) skewX(-2.2deg); }
+  100% { transform: translateX(102%) scaleX(0.2) skewX(0deg); }
+}
+@keyframes sheen { 0% { opacity: 0; } 40% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes aisle-light { 0% { opacity: 0; } 30% { opacity: 1; } 78% { opacity: 0.7; } 100% { opacity: 0; } }
+@keyframes lights-up { to { opacity: 0; } }
+@keyframes valance-lift { to { transform: translateY(-7rem); } }
 @keyframes curtain-clear { to { opacity: 0; visibility: hidden; } }
 @keyframes curtain-failsafe { to { opacity: 0; visibility: hidden; pointer-events: none; } }
 

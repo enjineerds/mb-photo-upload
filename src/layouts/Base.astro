@@ -33,13 +33,18 @@ const names = COUPLE_NAMES.split('&').map((n) => n.trim());
     <div class="curtain" id="curtain" aria-hidden="true">
       <div class="drape left"></div>
       <div class="drape right"></div>
-      <p class="curtain-names">
-        {names.length === 2 ? (
-          <><span>{names[0]}</span><span class="amp">&amp;</span><span>{names[1]}</span></>
-        ) : (
-          <span>{COUPLE_NAMES}</span>
-        )}
-      </p>
+      <div class="valance"></div>
+      <div class="curtain-title">
+        <p class="curtain-names">
+          {names.length === 2 ? (
+            <><span>{names[0]}</span><span class="amp">&amp;</span><span>{names[1]}</span></>
+          ) : (
+            <span>{COUPLE_NAMES}</span>
+          )}
+        </p>
+        <span class="curtain-rule"></span>
+        <p class="curtain-date">{WEDDING_DATE}</p>
+      </div>
     </div>
     <header class="masthead">
       <div class="masthead-inner">
@@ -93,7 +98,7 @@ const names = COUPLE_NAMES.split('&').map((n) => n.trim());
         function open() {
           if (done || c.classList.contains('open') || c.classList.contains('skip')) return;
           c.classList.add('open');
-          setTimeout(end, 1800);
+          setTimeout(end, 3500);
         }
         var fonts = (document.fonts && document.fonts.ready) || Promise.resolve();
         Promise.race([fonts, new Promise(function (r) { setTimeout(r, 1400); })]).then(function () {
