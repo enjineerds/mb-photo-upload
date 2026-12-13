@@ -18,7 +18,10 @@ import Base from '../layouts/Base.astro';
       <p>Could not load photos.</p>
       <button id="retry" type="button">Try again</button>
     </div>
-    <div class="more"><button id="more" class="ghost" type="button" hidden>Load more</button></div>
+    <div class="more" id="sentinel">
+      <p id="more-status" class="more-status" role="status" hidden>Loading more photos</p>
+      <button id="more" class="ghost" type="button" hidden>Load more</button>
+    </div>
   </section>
 
   <dialog id="viewer" aria-label="Photo viewer">
@@ -44,7 +47,7 @@ import Base from '../layouts/Base.astro';
 </Base>
 
 <script>
-  interface Photo { id: string; name: string }
+  interface Photo { id: string }
   const scriptUrl: string = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
   const thumb = (id: string, width: number) => `https://drive.google.com/thumbnail?id=${id}&sz=w${width}`;
 
@@ -54,6 +57,8 @@ import Base from '../layouts/Base.astro';
   const loading = $('loading');
   const count = $('count');
   const more = $<HTMLButtonElement>('more');
+  const moreStatus = $('more-status');
+  const sentinel = $('sentinel');
   const empty = $('empty');
   const error = $('error');
   const retry = $<HTMLButtonElement>('retry');
@@ -64,17 +69,51 @@ import Base from '../layouts/Base.astro';
 
   const photos: Photo[] = [];
   let nextToken: string | null = null;
+  let loadingPage = false;
   let current = 0;
+  let lastDelta = 1;
+
+  // A big album must not hold every decoded photo in memory. Only tiles within a few screens of the
+  // viewport keep their image; the rest drop it and get it back from the HTTP cache when scrolled near.
+  const windowed = 'IntersectionObserver' in window;
+  const tileWindow = windowed
+    ? new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            const img = entry.target.firstElementChild as HTMLImageElement;
+            if (entry.isIntersecting) {
+              if (!img.getAttribute('src')) img.src = img.dataset.src!;
+            } else if (img.getAttribute('src')) {
+              img.removeAttribute('src');
+              img.classList.remove('in');
+              img.style.setProperty('--d', '0ms');
+            }
+          }
+        },
+        { rootMargin: '250% 0px' },
+      )
+    : null;
+
+  // Keep the next page coming before the guest reaches the end. The button stays as the fallback.
+  const pager = windowed
+    ? new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) load(); }, { rootMargin: '300% 0px' })
+    : null;
+  pager?.observe(sentinel);
 
   async function load() {
+    if (loadingPage) return;
+    loadingPage = true;
     more.disabled = true;
     retry.disabled = true;
     error.hidden = true;
+    moreStatus.hidden = photos.length === 0;
+    let ok = false;
     try {
       const qs = nextToken ? `&token=${encodeURIComponent(nextToken)}` : '';
       const res = await fetch(`${scriptUrl}?action=list${qs}`);
       const page: { photos?: Photo[]; nextToken?: string | null; error?: string } = await res.json();
       if (!page.photos) throw new Error(page.error ?? 'bad response');
+      const tiles = document.createDocumentFragment();
       for (const photo of page.photos) {
         const index = photos.push(photo) - 1;
         const button = document.createElement('button');
@@ -82,27 +121,37 @@ import Base from '../layouts/Base.astro';
         button.type = 'button';
         button.setAttribute('aria-label', `Open photo ${index + 1}`);
         const img = document.createElement('img');
-        img.loading = 'lazy';
         img.alt = '';
+        img.decoding = 'async';
+        img.dataset.src = thumb(photo.id, 600);
         img.style.setProperty('--d', `${(index % 12) * 45}ms`);
         img.addEventListener('load', () => img.classList.add('in'));
-        img.src = thumb(photo.id, 600);
         button.append(img);
         button.addEventListener('click', () => openViewer(index));
-        grid.append(button);
+        tiles.append(button);
+        if (tileWindow) tileWindow.observe(button);
+        else { img.loading = 'lazy'; img.src = img.dataset.src; }
       }
+      grid.append(tiles);
       nextToken = page.nextToken ?? null;
-      more.hidden = !nextToken;
+      more.hidden = !nextToken || windowed;
       empty.hidden = photos.length > 0;
       count.hidden = photos.length === 0;
       count.textContent = `${photos.length}${nextToken ? '+' : ''} ${photos.length === 1 ? 'photo' : 'photos'} from the day`;
+      if (!nextToken) pager?.disconnect();
+      ok = true;
     } catch {
       error.hidden = false;
+      // A failed page waits for the guest to tap Try again, so a broken connection never loops.
     } finally {
       skeleton.remove();
       loading.remove();
+      moreStatus.hidden = true;
       more.disabled = false;
       retry.disabled = false;
+      loadingPage = false;
+      // The sentinel may still be in range after a short page; look again once layout settles.
+      if (ok && nextToken && pager) { pager.unobserve(sentinel); pager.observe(sentinel); }
     }
   }
 
@@ -113,7 +162,13 @@ import Base from '../layouts/Base.astro';
     big.alt = `Photo ${current + 1} of ${photos.length}`;
     big.src = thumb(photo.id, 600);
     const sharp = new Image();
-    sharp.onload = () => { if (photos[current] === photo) big.src = sharp.src; };
+    sharp.onload = () => {
+      if (photos[current] !== photo) return;
+      big.src = sharp.src;
+      // Warm the next photo in the direction the guest is browsing, so flicking through stays instant.
+      const ahead = photos[(current + lastDelta + photos.length) % photos.length];
+      if (ahead && ahead !== photo) new Image().src = thumb(ahead.id, 1600);
+    };
     sharp.src = thumb(photo.id, 1600);
     counter.textContent = `${current + 1} of ${photos.length}`;
     download.href = `https://drive.google.com/uc?export=download&id=${photo.id}`;
@@ -152,15 +207,21 @@ import Base from '../layouts/Base.astro';
     const tile = tileImage(current);
     tile?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     big.style.viewTransitionName = 'photo';
-    transition('close', () => {
+    transition('close', async () => {
       big.style.viewTransitionName = '';
-      if (tile) tile.style.viewTransitionName = 'photo';
+      if (tile) {
+        // The tile may have dropped its image while far away. It comes straight back from cache.
+        if (!tile.getAttribute('src')) tile.src = tile.dataset.src!;
+        tile.style.viewTransitionName = 'photo';
+        await tile.decode().catch(() => {});
+      }
       viewer.close();
     }).finally(() => { if (tile) tile.style.viewTransitionName = ''; });
   }
 
   function go(delta: number) {
     big.style.viewTransitionName = 'photo';
+    lastDelta = delta > 0 ? 1 : -1;
     transition(delta > 0 ? 'next' : 'prev', async () => {
       show(current + delta);
       await big.decode().catch(() => {});

@@ -3,7 +3,8 @@
 
 const FOLDER_NAME = 'The Wedding of Michelle and Benjo 12.18.26';
 const MAX_BYTES = 20 * 1024 * 1024;
-const PAGE_SIZE = 60;
+const PAGE_SIZE = 100;
+const LIST_CACHE_SECONDS = 60;
 
 /** Run once from the editor. Authorizes Drive access and creates the shared folder. */
 function setup() {
@@ -44,19 +45,34 @@ function doPost(e) {
 function doGet(e) {
   try {
     const token = e.parameter && e.parameter.token;
+    // Many guests open the gallery at once. A one-minute cache means they share one Drive query per page.
+    const cache = CacheService.getScriptCache();
+    const key = 'list:' + (token ? hash(token) : 'first');
+    const hit = cache.get(key);
+    if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
+
     const files = token
       ? DriveApp.continueFileIterator(token)
       : getFolder().searchFiles("mimeType contains 'image/' and trashed = false");
     const photos = [];
     while (photos.length < PAGE_SIZE && files.hasNext()) {
-      const file = files.next();
-      photos.push({ id: file.getId(), name: file.getName() });
+      photos.push({ id: files.next().getId() });
     }
-    return json({ photos: photos, nextToken: files.hasNext() ? files.getContinuationToken() : null });
+    const body = JSON.stringify({ photos: photos, nextToken: files.hasNext() ? files.getContinuationToken() : null });
+    try {
+      cache.put(key, body, LIST_CACHE_SECONDS);
+    } catch (cacheErr) {
+      console.error(cacheErr);
+    }
+    return ContentService.createTextOutput(body).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
     console.error(err);
     return json({ error: 'Could not list photos.' });
   }
+}
+
+function hash(text) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text));
 }
 
 function getFolder() {
