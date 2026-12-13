@@ -1,7 +1,7 @@
 // Paste this whole file into a new project at https://script.google.com,
 // then deploy it as a web app (Execute as: Me, Who has access: Anyone).
 
-const FOLDER_NAME = 'Wedding Photos';
+const FOLDER_NAME = 'The Wedding of Michelle and Benjo 12.18.26';
 const MAX_BYTES = 20 * 1024 * 1024;
 const PAGE_SIZE = 60;
 
