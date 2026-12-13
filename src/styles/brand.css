@@ -225,6 +225,77 @@ dialog .btn { background: var(--gold); border-color: var(--gold); color: var(--e
 dialog .btn:hover { background: var(--gold-soft); border-color: var(--gold-soft); }
 dialog :focus-visible { outline-color: var(--gold-soft); }
 
+/* Curtain: plays once per visit; the drapes gather to the sides like the doors opening on the aisle ---- */
+.curtain { display: none; }
+.curtain-on { overflow: hidden; }
+.curtain-on .curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: var(--emerald-deep);
+  cursor: pointer;
+  /* Failsafe: if the script never runs, the curtain still clears itself. */
+  animation: curtain-failsafe 0.4s 6s both;
+}
+.curtain.open { background: transparent; }
+.curtain::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(55% 75% at 50% 58%, rgba(232, 217, 174, 0.7), rgba(232, 217, 174, 0) 72%);
+  opacity: 0;
+}
+.curtain.open::before { animation: aisle-light 1.5s ease-out both; }
+
+.drape {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0) 24%),
+    linear-gradient(0deg, var(--gold) 0 5px, rgba(0, 0, 0, 0) 5px),
+    repeating-linear-gradient(90deg, var(--emerald-deep) 0, var(--emerald) 2.4rem, #072a1e 4.8rem, var(--emerald-deep) 7.2rem);
+}
+.drape.left { left: 0; transform-origin: 0 50%; box-shadow: 14px 0 36px rgba(0, 0, 0, 0.35); }
+.drape.right { right: 0; transform-origin: 100% 50%; box-shadow: -14px 0 36px rgba(0, 0, 0, 0.35); }
+.drape.left::after,
+.drape.right::after { content: ''; position: absolute; top: 0; bottom: 0; width: 3px; background: linear-gradient(180deg, var(--gold-soft), var(--gold)); }
+.drape.left::after { right: 0; }
+.drape.right::after { left: 0; }
+
+.curtain-names {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  padding: 0 1.25rem;
+  font: 500 clamp(2rem, 9vw, 3.5rem) / 1.1 var(--serif);
+  letter-spacing: 0.01em;
+  color: var(--ivory);
+  text-align: center;
+  text-wrap: balance;
+  animation: names-in 0.9s 0.15s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.curtain-names .amp { margin: 0 0.35em; font-style: italic; font-weight: 400; color: var(--gold); }
+.curtain.open .curtain-names { animation: names-out 0.4s ease-in both; }
+.curtain.open .drape { animation: gather 1.3s 0.2s cubic-bezier(0.65, 0, 0.25, 1) both; }
+.curtain.open { animation: curtain-clear 0.4s 1.4s ease-in both; }
+.curtain.skip { animation: curtain-clear 0.25s ease-out both; }
+
+@keyframes names-in { from { opacity: 0; transform: translateY(0.6rem); } }
+@keyframes names-out { to { opacity: 0; transform: translateY(-0.4rem); } }
+@keyframes gather { to { transform: scaleX(0.1); } }
+@keyframes aisle-light { 0% { opacity: 0; } 35% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes curtain-clear { to { opacity: 0; visibility: hidden; } }
+@keyframes curtain-failsafe { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .curtain { display: none !important; }
+  .curtain-on { overflow: auto; }
+}
+
 /* View Transitions: the photo morphs between tile and viewer, slides between photos ------ */
 ::view-transition-group(root) { animation-duration: 0.3s; }
 ::view-transition-group(photo) { animation-duration: 0.5s; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }

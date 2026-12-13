@@ -13,6 +13,15 @@ const names = COUPLE_NAMES.split('&').map((n) => n.trim());
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title} · {COUPLE_NAMES}</title>
+    <script is:inline>
+      // The curtain plays once per visit, and never for guests who ask for reduced motion.
+      try {
+        if (!sessionStorage.getItem('curtain') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          document.documentElement.classList.add('curtain-on');
+        }
+        sessionStorage.setItem('curtain', '1');
+      } catch (e) {}
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -21,6 +30,17 @@ const names = COUPLE_NAMES.split('&').map((n) => n.trim());
     />
   </head>
   <body data-page={active}>
+    <div class="curtain" id="curtain" aria-hidden="true">
+      <div class="drape left"></div>
+      <div class="drape right"></div>
+      <p class="curtain-names">
+        {names.length === 2 ? (
+          <><span>{names[0]}</span><span class="amp">&amp;</span><span>{names[1]}</span></>
+        ) : (
+          <span>{COUPLE_NAMES}</span>
+        )}
+      </p>
+    </div>
     <header class="masthead">
       <div class="masthead-inner">
         <p class="eyebrow">Share the moments</p>
@@ -51,6 +71,37 @@ const names = COUPLE_NAMES.split('&').map((n) => n.trim());
         if (today === el.dataset.iso) el.textContent = 'Today · ' + el.textContent;
       })();
     </script>
-
+    <script is:inline>
+      // Hold the curtain until fonts are ready (never past 1.4s), open it, then clear it away.
+      // Any tap or key skips it, and a CSS failsafe removes it even if this script never runs.
+      (function () {
+        var root = document.documentElement;
+        var c = document.getElementById('curtain');
+        if (!c || !root.classList.contains('curtain-on')) return;
+        var done = false;
+        var start = Date.now();
+        function end() {
+          if (done) return;
+          done = true;
+          root.classList.remove('curtain-on');
+          c.remove();
+        }
+        function skip() {
+          c.classList.add('skip');
+          setTimeout(end, 250);
+        }
+        function open() {
+          if (done || c.classList.contains('open') || c.classList.contains('skip')) return;
+          c.classList.add('open');
+          setTimeout(end, 1800);
+        }
+        var fonts = (document.fonts && document.fonts.ready) || Promise.resolve();
+        Promise.race([fonts, new Promise(function (r) { setTimeout(r, 1400); })]).then(function () {
+          setTimeout(open, Math.max(0, 1000 - (Date.now() - start)));
+        });
+        c.addEventListener('click', skip);
+        document.addEventListener('keydown', skip, { once: true });
+      })();
+    </script>
   </body>
 </html>
