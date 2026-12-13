@@ -19,7 +19,9 @@ import Base from '../layouts/Base.astro';
 </Base>
 
 <script>
-  interface Photo { id: string; name: string; width: number | null; height: number | null }
+  interface Photo { id: string; name: string }
+  const scriptUrl: string = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
+  const thumb = (id: string, width: number) => `https://drive.google.com/thumbnail?id=${id}&sz=w${width}`;
 
   const grid = document.getElementById('grid')!;
   const more = document.getElementById('more') as HTMLButtonElement;
@@ -37,10 +39,10 @@ import Base from '../layouts/Base.astro';
     more.disabled = true;
     error.hidden = true;
     try {
-      const qs = nextToken ? `?pageToken=${encodeURIComponent(nextToken)}` : '';
-      const res = await fetch(`/api/photos${qs}`);
-      if (!res.ok) throw new Error(String(res.status));
-      const page: { photos: Photo[]; nextPageToken: string | null } = await res.json();
+      const qs = nextToken ? `&token=${encodeURIComponent(nextToken)}` : '';
+      const res = await fetch(`${scriptUrl}?action=list${qs}`);
+      const page: { photos?: Photo[]; nextToken?: string | null; error?: string } = await res.json();
+      if (!page.photos) throw new Error(page.error ?? 'bad response');
       for (const photo of page.photos) {
         const index = photos.push(photo) - 1;
         const button = document.createElement('button');
@@ -50,12 +52,12 @@ import Base from '../layouts/Base.astro';
         const img = document.createElement('img');
         img.loading = 'lazy';
         img.alt = '';
-        img.src = `/api/photos/${photo.id}/thumb?s=400`;
+        img.src = thumb(photo.id, 400);
         button.append(img);
         button.addEventListener('click', () => show(index));
         grid.append(button);
       }
-      nextToken = page.nextPageToken;
+      nextToken = page.nextToken ?? null;
       more.hidden = !nextToken;
       empty.hidden = photos.length > 0;
     } catch {
@@ -68,8 +70,8 @@ import Base from '../layouts/Base.astro';
   function show(index: number) {
     current = (index + photos.length) % photos.length;
     const photo = photos[current];
-    big.src = `/api/photos/${photo.id}/thumb?s=1600`;
-    download.href = `/api/photos/${photo.id}/download`;
+    big.src = thumb(photo.id, 1600);
+    download.href = `https://drive.google.com/uc?export=download&id=${photo.id}`;
     if (!viewer.open) viewer.showModal();
   }
 

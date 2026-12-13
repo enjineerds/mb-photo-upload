@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
-import { MAX_UPLOAD_MB } from 'astro:env/server';
+const MAX_UPLOAD_MB = Number(import.meta.env.PUBLIC_MAX_UPLOAD_MB ?? 20);
+const scriptUrl = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
 ---
 <Base title="Share photos" active="upload">
   <section class="drop" id="drop">
@@ -15,7 +16,7 @@ import { MAX_UPLOAD_MB } from 'astro:env/server';
   </p>
 </Base>
 
-<script define:vars={{ maxMb: MAX_UPLOAD_MB }}>
+<script define:vars={{ maxMb: MAX_UPLOAD_MB, scriptUrl }}>
   const picker = document.getElementById('picker');
   const queue = document.getElementById('queue');
   const done = document.getElementById('done');
@@ -70,14 +71,9 @@ import { MAX_UPLOAD_MB } from 'astro:env/server';
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       status.textContent = attempt === 1 ? 'Uploading' : `Retrying (${attempt}/${MAX_ATTEMPTS})`;
       try {
-        const res = await fetch('/api/upload-session', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: file.name, type: file.type, size: file.size }),
-        });
-        const body = await res.json();
-        if (!res.ok) return fail(body.error ?? 'Could not start');
-        await put(body.uploadUrl, file, bar);
+        const body = JSON.stringify({ name: file.name, type: file.type, data: await toBase64(file) });
+        const result = await post(body, bar);
+        if (result.error) return fail(result.error);
         li.classList.add('ok');
         bar.value = 100;
         status.textContent = 'Done';
@@ -89,15 +85,27 @@ import { MAX_UPLOAD_MB } from 'astro:env/server';
     fail('Failed, tap Choose photos to try again');
   }
 
-  function put(url, file, bar) {
+  function toBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // text/plain keeps this a "simple" request, so the browser skips the CORS preflight that Apps Script cannot answer.
+  function post(body, bar) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('PUT', url);
-      xhr.setRequestHeader('Content-Type', file.type);
+      xhr.open('POST', scriptUrl);
+      xhr.setRequestHeader('Content-Type', 'text/plain;charset=utf-8');
       xhr.upload.onprogress = (e) => { if (e.lengthComputable) bar.value = (e.loaded / e.total) * 100; };
-      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(String(xhr.status))));
+      xhr.onload = () => {
+        try { resolve(JSON.parse(xhr.responseText)); } catch { reject(new Error('bad response')); }
+      };
       xhr.onerror = () => reject(new Error('network'));
-      xhr.send(file);
+      xhr.send(body);
     });
   }
 </script>

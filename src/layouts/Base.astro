@@ -1,5 +1,5 @@
 ---
-import { COUPLE_NAMES } from 'astro:env/server';
+const COUPLE_NAMES = import.meta.env.PUBLIC_COUPLE_NAMES ?? 'Our Wedding';
 interface Props { title: string; active: 'upload' | 'gallery' }
 const { title, active } = Astro.props;
 ---
