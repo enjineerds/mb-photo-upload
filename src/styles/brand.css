@@ -213,7 +213,7 @@ dialog img { flex: 1; min-height: 0; width: 100%; object-fit: contain; transitio
 dialog img.loading { opacity: 0.35; }
 dialog .bar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: center; padding: 0.5rem 0.75rem; }
 dialog .bar:nth-of-type(2) { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
-dialog .ghost.close-x { position: absolute; top: max(0.5rem, env(safe-area-inset-top)); right: 0.5rem; z-index: 1; width: 3rem; padding: 0; background: rgba(7, 31, 23, 0.72); }
+dialog .ghost.close-x { position: absolute; top: max(0.75rem, env(safe-area-inset-top)); right: 0.75rem; z-index: 1; width: 3.5rem; min-height: 3.5rem; padding: 0; background: rgba(7, 31, 23, 0.72); }
 dialog .close-x svg, dialog .arrow svg { display: block; flex: none; }
 dialog .close-x svg { width: 1.5rem; height: 1.5rem; }
 dialog .ghost.arrow { width: 3.5rem; padding: 0; }
