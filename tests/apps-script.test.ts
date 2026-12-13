@@ -44,6 +44,7 @@ function load(opts: { existingFiles?: { id: string; name: string }[] } = {}) {
       getScriptProperties: () => ({
         getProperty: (k: string) => props[k] ?? null,
         setProperty: (k: string, v: string) => { props[k] = v; },
+        deleteProperty: (k: string) => { delete props[k]; },
       }),
     },
     LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
@@ -57,7 +58,10 @@ function load(opts: { existingFiles?: { id: string; name: string }[] } = {}) {
   };
   vm.createContext(ctx);
   vm.runInContext(readFileSync('apps-script/Code.gs', 'utf8'), ctx);
-  const run = (fn: string, arg: unknown) => JSON.parse((vm.runInContext(`${fn}(${JSON.stringify(arg)})`, ctx) as { text: string }).text);
+  const run = (fn: string, arg: unknown) => {
+    const out = vm.runInContext(`${fn}(${JSON.stringify(arg)})`, ctx) as { text?: string } | undefined;
+    return out?.text ? JSON.parse(out.text) : undefined;
+  };
   return { run, created, props };
 }
 
@@ -85,6 +89,16 @@ describe('doPost', () => {
   it('returns a safe error on garbage input', () => {
     const { run } = load();
     expect(run('doPost', { postData: { contents: 'not json' } })).toEqual({ error: 'Upload failed.' });
+  });
+});
+
+describe('resetFolder', () => {
+  it('forgets the saved folder id so setup creates a fresh one', () => {
+    const { run, props } = load();
+    run('doPost', post({ name: 'a.jpg', type: 'image/jpeg', data: b64('x') }));
+    expect(props.FOLDER_ID).toBe('FOLDER');
+    run('resetFolder', undefined);
+    expect(props.FOLDER_ID).toBeUndefined();
   });
 });
 

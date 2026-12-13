@@ -10,6 +10,14 @@ function setup() {
   Logger.log('Folder ready: ' + getFolder().getUrl());
 }
 
+/**
+ * Forget the saved folder. Run this if you deleted the folder or want a new one
+ * named FOLDER_NAME, then run setup() again. Photos in the old folder stay in Drive.
+ */
+function resetFolder() {
+  PropertiesService.getScriptProperties().deleteProperty('FOLDER_ID');
+}
+
 function validateUpload(name, type, size) {
   if (!name || name.length > 255) return 'Bad file name.';
   if (!/^image\/[\w.+-]+$/.test(type || '')) return 'Only images can be uploaded.';
