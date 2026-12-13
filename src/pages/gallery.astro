@@ -11,7 +11,7 @@ import Base from '../layouts/Base.astro';
     <div id="grid" class="grid"></div>
 
     <div id="empty" class="notice" hidden>
-      <p>No photos yet.</p>
+      <p>The album is waiting for its first photo.</p>
       <a class="btn" href="/">Share the first photo</a>
     </div>
     <div id="error" class="notice" role="alert" hidden>
@@ -84,6 +84,8 @@ import Base from '../layouts/Base.astro';
         const img = document.createElement('img');
         img.loading = 'lazy';
         img.alt = '';
+        img.style.setProperty('--d', `${(index % 12) * 45}ms`);
+        img.addEventListener('load', () => img.classList.add('in'));
         img.src = thumb(photo.id, 600);
         button.append(img);
         button.addEventListener('click', () => show(index));

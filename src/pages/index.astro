@@ -12,6 +12,7 @@ const scriptUrl = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
   </section>
 
   <section class="finish" id="finish" hidden aria-live="polite">
+    <div class="prints" id="prints" aria-hidden="true" hidden></div>
     <h2 id="finish-title"></h2>
     <span class="rule" aria-hidden="true"></span>
     <p id="finish-body"></p>
@@ -38,6 +39,7 @@ const scriptUrl = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
   const finish = document.getElementById('finish');
   const finishTitle = document.getElementById('finish-title');
   const finishBody = document.getElementById('finish-body');
+  const prints = document.getElementById('prints');
 
   const MAX_PARALLEL = 3;
   const MAX_ATTEMPTS = 3;
@@ -169,6 +171,7 @@ const scriptUrl = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
       const side = Math.min(bitmap.width, bitmap.height);
       canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, THUMB, THUMB);
       bitmap.close();
+      li._thumb = true;
     } catch {
       /* some formats cannot be previewed; the filename still identifies the row */
     }
@@ -205,6 +208,7 @@ const scriptUrl = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
         ? `${needs} ${needs === 1 ? 'photo needs' : 'photos need'} another look. ${needs === 1 ? 'It is' : 'They are'} listed below.`
         : 'Thank you for being part of the day.';
       if (finish.hidden) {
+        buildPrints();
         finish.hidden = false;
         finish.classList.remove('in');
         void finish.offsetWidth;
@@ -217,6 +221,27 @@ const scriptUrl = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
 
     if (working) lockScreen();
     else unlockScreen();
+  }
+
+  // The guest's own photos, tucked into the album: copies of the on-device thumbnails.
+  const TILT = [-9, 5, -3, 7, -6];
+  const LIFT = [4, -2, 0, 3, -3];
+  function buildPrints() {
+    prints.replaceChildren();
+    const shown = [...queue.children].filter((li) => li.dataset.state === 'ok' && li._thumb).slice(0, 5);
+    shown.forEach((li, i) => {
+      const print = document.createElement('span');
+      print.className = 'print';
+      print.style.setProperty('--r', `${TILT[i]}deg`);
+      print.style.setProperty('--y', `${LIFT[i]}px`);
+      print.style.setProperty('--i', String(i));
+      const copy = document.createElement('canvas');
+      copy.width = copy.height = THUMB;
+      copy.getContext('2d').drawImage(li.querySelector('.thumb'), 0, 0);
+      print.append(copy);
+      prints.append(print);
+    });
+    prints.hidden = shown.length === 0;
   }
 
   async function lockScreen() {

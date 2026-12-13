@@ -4,6 +4,7 @@ interface Props { title: string; active: 'upload' | 'gallery' }
 const { title, active } = Astro.props;
 const COUPLE_NAMES: string = import.meta.env.PUBLIC_COUPLE_NAMES ?? 'Michelle & Benjo';
 const WEDDING_DATE: string = import.meta.env.PUBLIC_WEDDING_DATE ?? 'Friday, December 18, 2026';
+const WEDDING_ISO: string = import.meta.env.PUBLIC_WEDDING_ISO ?? '2026-12-18';
 const names = COUPLE_NAMES.split('&').map((n) => n.trim());
 ---
 <!doctype html>
@@ -32,7 +33,7 @@ const names = COUPLE_NAMES.split('&').map((n) => n.trim());
             <span>{COUPLE_NAMES}</span>
           )}
         </h1>
-        <p class="date">{WEDDING_DATE}</p>
+        <p class="date" id="date" data-iso={WEDDING_ISO}>{WEDDING_DATE}</p>
       </div>
       <nav class="tabs" aria-label="Pages">
         <a href="/" aria-current={active === 'upload' ? 'page' : undefined}>Share photos</a>
@@ -40,6 +41,16 @@ const names = COUPLE_NAMES.split('&').map((n) => n.trim());
       </nav>
     </header>
     <main><slot /></main>
+    <script is:inline>
+      // On the wedding day itself the header says so.
+      (function () {
+        var el = document.getElementById('date');
+        if (!el || !el.dataset.iso) return;
+        var n = new Date();
+        var today = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
+        if (today === el.dataset.iso) el.textContent = 'Today · ' + el.textContent;
+      })();
+    </script>
 
   </body>
 </html>
