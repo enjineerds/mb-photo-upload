@@ -103,18 +103,3 @@ const scriptUrl = import.meta.env.PUBLIC_APPS_SCRIPT_URL ?? '';
   }
 </script>
 
-<style is:global>
-  .drop { text-align: center; border: 2px dashed var(--line); border-radius: 1rem; padding: 3rem 1rem; background: #fff; }
-  .drop.over { border-color: var(--accent); }
-  .lead { font-size: 1.4rem; margin: 0 0 .25rem; }
-  .hint { color: var(--muted); margin: 0 0 1.5rem; font-family: system-ui, sans-serif; font-size: .9rem; }
-  ul { list-style: none; padding: 0; margin: 1.5rem 0; display: grid; gap: .5rem; font-family: system-ui, sans-serif; }
-  li { display: grid; grid-template-columns: 1fr 6rem; gap: .25rem .75rem; padding: .75rem 1rem; background: #fff; border-radius: .5rem; border: 1px solid var(--line); }
-  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .status { grid-column: 2; grid-row: 1; text-align: right; font-size: .85rem; color: var(--muted); }
-  progress { grid-column: 1 / -1; width: 100%; height: .4rem; accent-color: var(--accent); }
-  li.ok .status { color: #2f7d4f; }
-  li.failed .status { color: #b3402f; }
-  #done { text-align: center; font-size: 1.1rem; }
-  #done a { color: var(--accent); }
-</style>

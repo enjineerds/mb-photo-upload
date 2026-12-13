@@ -1,7 +1,10 @@
 ---
-const COUPLE_NAMES = import.meta.env.PUBLIC_COUPLE_NAMES ?? 'Our Wedding';
+import '../styles/brand.css';
 interface Props { title: string; active: 'upload' | 'gallery' }
 const { title, active } = Astro.props;
+const COUPLE_NAMES: string = import.meta.env.PUBLIC_COUPLE_NAMES ?? 'Michelle & Benjo';
+const WEDDING_DATE: string = import.meta.env.PUBLIC_WEDDING_DATE ?? 'Friday, December 18, 2026';
+const names = COUPLE_NAMES.split('&').map((n) => n.trim());
 ---
 <!doctype html>
 <html lang="en">
@@ -9,36 +12,34 @@ const { title, active } = Astro.props;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title} · {COUPLE_NAMES}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Jost:wght@400;500;600&display=swap"
+    />
   </head>
   <body>
-    <header>
-      <p class="eyebrow">Wedding photos</p>
-      <h1>{COUPLE_NAMES}</h1>
-      <nav>
+    <header class="masthead">
+      <div class="masthead-inner">
+        <p class="eyebrow">Share the moments</p>
+        <h1 class="names">
+          {names.length === 2 ? (
+            <>
+              <span>{names[0]}</span><span class="amp" aria-hidden="true">&amp;</span><span class="sr-only"> and </span><span>{names[1]}</span>
+            </>
+          ) : (
+            <span>{COUPLE_NAMES}</span>
+          )}
+        </h1>
+        <p class="date">{WEDDING_DATE}</p>
+      </div>
+      <nav class="tabs" aria-label="Pages">
         <a href="/" aria-current={active === 'upload' ? 'page' : undefined}>Share photos</a>
-        <a href="/gallery" aria-current={active === 'gallery' ? 'page' : undefined}>See everyone's photos</a>
+        <a href="/gallery" aria-current={active === 'gallery' ? 'page' : undefined}>Everyone's photos</a>
       </nav>
     </header>
     <main><slot /></main>
+
   </body>
 </html>
-
-<style is:global>
-  :root {
-    --bg: #faf7f2; --ink: #2b2623; --muted: #7a6f66; --accent: #8c5a3c; --line: #e6ddd2;
-    color-scheme: light;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 Georgia, 'Times New Roman', serif; }
-  header { text-align: center; padding: 2.5rem 1rem 1rem; }
-  .eyebrow { margin: 0; letter-spacing: .2em; text-transform: uppercase; font-size: .75rem; color: var(--muted); }
-  h1 { margin: .25rem 0 1rem; font-weight: 400; font-size: clamp(2rem, 7vw, 3.25rem); }
-  nav { display: flex; gap: 1.5rem; justify-content: center; font-family: system-ui, sans-serif; font-size: .95rem; }
-  nav a { color: var(--muted); text-decoration: none; padding: .25rem 0; border-bottom: 2px solid transparent; }
-  nav a[aria-current] { color: var(--ink); border-color: var(--accent); }
-  main { max-width: 64rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
-  button { font: 600 1rem system-ui, sans-serif; cursor: pointer; border: 0; border-radius: .5rem;
-    padding: .85rem 1.5rem; background: var(--accent); color: #fff; }
-  button:disabled { opacity: .5; cursor: default; }
-  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
-</style>

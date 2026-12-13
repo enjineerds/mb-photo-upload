@@ -88,17 +88,3 @@ import Base from '../layouts/Base.astro';
   load();
 </script>
 
-<style is:global>
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .5rem; }
-  .tile { padding: 0; border-radius: .25rem; overflow: hidden; aspect-ratio: 1; background: var(--line); }
-  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .more { text-align: center; margin-top: 1.5rem; }
-  #empty, #error { text-align: center; color: var(--muted); }
-  #empty a { color: var(--accent); }
-  dialog { border: 0; padding: 0; background: #111; max-width: 100vw; max-height: 100vh; width: 100vw; height: 100vh; color: #fff; }
-  dialog[open] { display: flex; flex-direction: column; }
-  dialog img { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
-  .bar { display: flex; gap: 1rem; align-items: center; justify-content: center; padding: .75rem; font-family: system-ui, sans-serif; }
-  .bar a { color: #fff; }
-  .bar .ghost { color: #fff; border-color: #fff; padding: .5rem 1rem; }
-</style>
